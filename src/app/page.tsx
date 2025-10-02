@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import { MessageSquare, Users, Video, Phone } from 'lucide-react';
+import { MessageSquare, Users, Phone } from 'lucide-react';
 
 const FeatureCard = ({ icon, title, description }: { icon: React.ReactNode, title: string, description: string }) => (
   <div className="bg-white/5 p-6 rounded-lg backdrop-blur-sm border border-white/10 flex flex-col items-center text-center">
@@ -33,7 +33,7 @@ export default function LandingPage() {
 
         <div className="mt-24 w-full max-w-5xl">
           <h2 className="font-headline text-3xl font-bold mb-8">Features</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <FeatureCard 
               icon={<MessageSquare size={24} />} 
               title="Real-time Messaging" 
@@ -48,11 +48,6 @@ export default function LandingPage() {
               icon={<Phone size={24} />} 
               title="Voice Calling" 
               description="High-quality one-to-one voice calls powered by WebRTC." 
-            />
-            <FeatureCard 
-              icon={<Video size={24} />} 
-              title="Video Calling" 
-              description="Face-to-face video conversations with a single click." 
             />
           </div>
         </div>

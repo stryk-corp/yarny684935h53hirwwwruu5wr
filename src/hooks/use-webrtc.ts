@@ -16,8 +16,7 @@ import {
 import type { Firestore } from 'firebase/firestore';
 
 interface UseWebRTCProps {
-  localVideoRef: React.RefObject<HTMLVideoElement>;
-  remoteVideoRef: React.RefObject<HTMLVideoElement>;
+  remoteAudioRef: React.RefObject<HTMLAudioElement>;
   firestore: Firestore | null;
   guestId: string | null;
   chatPartnerId: string;
@@ -34,8 +33,7 @@ const servers = {
 };
 
 export function useWebRTC({
-  localVideoRef,
-  remoteVideoRef,
+  remoteAudioRef,
   firestore,
   guestId,
   chatPartnerId,
@@ -43,7 +41,7 @@ export function useWebRTC({
 }: UseWebRTCProps) {
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
-  const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
+  const [hasMicPermission, setHasMicPermission] = useState<boolean | null>(null);
   const [callId, setCallId] = useState<string | null>(initialCallId || null);
   const [isHangingUp, setIsHangingUp] = useState(false);
 
@@ -51,19 +49,16 @@ export function useWebRTC({
 
   const setupMedia = useCallback(async () => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({ video: false, audio: true });
       setLocalStream(stream);
-      if (localVideoRef.current) {
-        localVideoRef.current.srcObject = stream;
-      }
-      setHasCameraPermission(true);
+      setHasMicPermission(true);
       return stream;
     } catch (error) {
       console.error('Error accessing media devices.', error);
-      setHasCameraPermission(false);
+      setHasMicPermission(false);
       return null;
     }
-  }, [localVideoRef]);
+  }, []);
 
   const startCall = useCallback(async () => {
     if (!firestore || !guestId) return;
@@ -124,13 +119,13 @@ export function useWebRTC({
       const stream = event.streams[0];
       if (stream) {
           setRemoteStream(stream);
-          if (remoteVideoRef.current) {
-            remoteVideoRef.current.srcObject = stream;
+          if (remoteAudioRef.current) {
+            remoteAudioRef.current.srcObject = stream;
           }
       }
     };
 
-  }, [firestore, guestId, chatPartnerId, setupMedia, remoteVideoRef]);
+  }, [firestore, guestId, chatPartnerId, setupMedia, remoteAudioRef]);
 
   const answerCall = useCallback(async () => {
     if (!firestore || !callId) return;
@@ -184,12 +179,12 @@ export function useWebRTC({
         const stream = event.streams[0];
         if (stream) {
             setRemoteStream(stream);
-            if (remoteVideoRef.current) {
-              remoteVideoRef.current.srcObject = stream;
+            if (remoteAudioRef.current) {
+              remoteAudioRef.current.srcObject = stream;
             }
         }
     };
-  }, [firestore, callId, setupMedia, remoteVideoRef]);
+  }, [firestore, callId, setupMedia, remoteAudioRef]);
 
   const hangUp = useCallback(async () => {
     if (isHangingUp || !firestore || !callId) return;
@@ -222,8 +217,17 @@ export function useWebRTC({
                 snapshot.docs.forEach((doc) => batch.delete(doc.ref));
             }
         }
-        batch.delete(doc(callDocRef, 'offer', 'desc'));
-        batch.delete(doc(callDocRef, 'answer', 'desc'));
+        
+        const offerDescDoc = doc(callDocRef, 'offer', 'desc');
+        if ((await getDoc(offerDescDoc)).exists()) {
+          batch.delete(offerDescDoc);
+        }
+        
+        const answerDescDoc = doc(callDocRef, 'answer', 'desc');
+        if ((await getDoc(answerDescDoc)).exists()) {
+          batch.delete(answerDescDoc);
+        }
+
         batch.delete(callDocRef);
         
         await batch.commit();
@@ -253,5 +257,5 @@ export function useWebRTC({
     };
   }, [callId, hangUp]);
 
-  return { startCall, answerCall, hangUp, localStream, remoteStream, isHangingUp, callId, hasCameraPermission };
+  return { startCall, answerCall, hangUp, localStream, remoteStream, isHangingUp, callId, hasMicPermission };
 }

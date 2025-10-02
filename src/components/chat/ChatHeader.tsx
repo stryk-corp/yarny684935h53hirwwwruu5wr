@@ -1,17 +1,17 @@
 'use client';
 import { Button } from "@/components/ui/button";
-import { Phone, Video, Users } from "lucide-react";
+import { Phone, Users } from "lucide-react";
 import type { Chat } from "@/types";
 import { UserAvatar } from "./UserAvatar";
 import { useState } from "react";
-import { VideoCallDialog } from "./VideoCallDialog";
+import { VoiceCallDialog } from "./VoiceCallDialog";
 
 interface ChatHeaderProps {
   chat: Chat;
 }
 
 export function ChatHeader({ chat }: ChatHeaderProps) {
-  const [isVideocallOpen, setIsVideoCallOpen] = useState(false);
+  const [isVoicecallOpen, setIsVoiceCallOpen] = useState(false);
   const chatPartner = chat.participants[0];
 
   return (
@@ -37,16 +37,13 @@ export function ChatHeader({ chat }: ChatHeaderProps) {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="icon">
+          <Button variant="ghost" size="icon" onClick={() => setIsVoiceCallOpen(true)}>
             <Phone className="h-5 w-5" />
-          </Button>
-          <Button variant="ghost" size="icon" onClick={() => setIsVideoCallOpen(true)}>
-            <Video className="h-5 w-5" />
           </Button>
         </div>
       </div>
       {chat.type === 'private' && (
-        <VideoCallDialog open={isVideocallOpen} onOpenChange={setIsVideoCallOpen} chatPartner={chatPartner}/>
+        <VoiceCallDialog open={isVoicecallOpen} onOpenChange={setIsVoiceCallOpen} chatPartner={chatPartner}/>
       )}
     </>
   );

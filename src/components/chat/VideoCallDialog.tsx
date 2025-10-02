@@ -6,7 +6,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Mic, MicOff, Video, VideoOff, PhoneOff, PhoneForwarded } from "lucide-react";
+import { Mic, MicOff, PhoneOff, PhoneForwarded } from "lucide-react";
 import type { User } from "@/types";
 import { UserAvatar } from "./UserAvatar";
 import { useState, useEffect, useRef } from "react";
@@ -16,7 +16,7 @@ import { useFirestore, useUser } from "@/firebase";
 import { doc, getDoc } from "firebase/firestore";
 import { useWebRTC } from "@/hooks/use-webrtc";
 
-interface VideoCallDialogProps {
+interface VoiceCallDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   chatPartner: User;
@@ -24,12 +24,10 @@ interface VideoCallDialogProps {
   isReceivingCall?: boolean;
 }
 
-export function VideoCallDialog({ open, onOpenChange, chatPartner, callId: initialCallId, isReceivingCall: isReceiving = false }: VideoCallDialogProps) {
+export function VoiceCallDialog({ open, onOpenChange, chatPartner, callId: initialCallId, isReceivingCall: isReceiving = false }: VoiceCallDialogProps) {
   const [isMuted, setIsMuted] = useState(false);
-  const [isCameraOff, setIsCameraOff] = useState(false);
   
-  const localVideoRef = useRef<HTMLVideoElement>(null);
-  const remoteVideoRef = useRef<HTMLVideoElement>(null);
+  const remoteAudioRef = useRef<HTMLAudioElement>(null);
 
   const { toast } = useToast();
   const firestore = useFirestore();
@@ -44,14 +42,22 @@ export function VideoCallDialog({ open, onOpenChange, chatPartner, callId: initi
     remoteStream,
     isHangingUp,
     callId,
-    hasCameraPermission
-  } = useWebRTC({ localVideoRef, remoteVideoRef, firestore, guestId, chatPartnerId: chatPartner.id, initialCallId });
+    hasMicPermission
+  } = useWebRTC({ remoteAudioRef, firestore, guestId, chatPartnerId: chatPartner.id, initialCallId });
 
   useEffect(() => {
     if (open && !initialCallId && !isReceiving) {
       startCall();
     }
   }, [open, startCall, initialCallId, isReceiving]);
+  
+  useEffect(() => {
+    if (remoteStream && remoteAudioRef.current) {
+        remoteAudioRef.current.srcObject = remoteStream;
+        remoteAudioRef.current.play().catch(e => console.error("Error playing remote audio:", e));
+    }
+  }, [remoteStream]);
+
 
   const handleHangUp = () => {
     hangUp();
@@ -65,13 +71,6 @@ export function VideoCallDialog({ open, onOpenChange, chatPartner, callId: initi
     }
   }
 
-  const handleToggleCamera = () => {
-    if (localStream) {
-      localStream.getVideoTracks().forEach(track => track.enabled = !track.enabled);
-      setIsCameraOff(!isCameraOff);
-    }
-  }
-
   const handleAnswerCall = async () => {
     if (callId) {
       await answerCall();
@@ -80,42 +79,26 @@ export function VideoCallDialog({ open, onOpenChange, chatPartner, callId: initi
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl h-[90vh] flex flex-col p-0">
-        <DialogHeader className="p-4 border-b">
-          <DialogTitle>Video Call with {chatPartner.name}</DialogTitle>
+      <DialogContent className="max-w-md h-auto flex flex-col p-0">
+        <DialogHeader className="p-6 pb-2">
+          <DialogTitle>Voice Call with {chatPartner.name}</DialogTitle>
         </DialogHeader>
-        <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-2 p-4 bg-black/50">
-          {/* Remote participant video */}
-          <div className="relative bg-secondary rounded-lg flex items-center justify-center">
-            <video ref={remoteVideoRef} className="w-full h-full object-cover" autoPlay playsInline />
-            {!remoteStream && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <UserAvatar user={chatPartner} className="h-24 w-24" />
-                    <p className="mt-2 text-white">Waiting for {chatPartner.name}...</p>
-                </div>
+        <div className="flex-1 flex flex-col items-center justify-center gap-4 p-8 bg-black/50">
+            <UserAvatar user={chatPartner} className="h-32 w-32" />
+            <p className="text-white text-xl font-semibold">{ isReceiving && !remoteStream ? `Incoming call from ${chatPartner.name}` : (remoteStream ? 'Connected' : `Calling ${chatPartner.name}...`) }</p>
+            {hasMicPermission === false && (
+                <Alert variant="destructive" className="mt-4 w-auto">
+                    <AlertTitle>Microphone Access Required</AlertTitle>
+                    <AlertDescription>
+                    Please allow microphone access.
+                    </AlertDescription>
+                </Alert>
             )}
-            <span className="absolute bottom-2 left-2 bg-black/50 text-white text-sm px-2 py-1 rounded">{chatPartner.name}</span>
-          </div>
-          {/* Own video */}
-          <div className="relative bg-secondary rounded-lg flex items-center justify-center overflow-hidden">
-             <video ref={localVideoRef} className="w-full h-full object-cover" autoPlay muted playsInline />
-             {hasCameraPermission === false && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center bg-secondary">
-                  <VideoOff className="h-16 w-16 text-muted-foreground" />
-                    <Alert variant="destructive" className="mt-4 w-auto">
-                      <AlertTitle>Camera Access Required</AlertTitle>
-                      <AlertDescription>
-                        Please allow camera access.
-                      </AlertDescription>
-                    </Alert>
-                </div>
-             )}
-             <span className="absolute bottom-2 left-2 bg-black/50 text-white text-sm px-2 py-1 rounded">You</span>
-          </div>
+             <audio ref={remoteAudioRef} autoPlay playsInline />
         </div>
 
         {isReceiving && !remoteStream && (
-          <div className="absolute inset-0 bg-black/70 flex flex-col items-center justify-center z-10">
+          <div className="absolute inset-0 bg-black/80 flex flex-col items-center justify-center z-10">
             <UserAvatar user={chatPartner} className="h-32 w-32 mb-4" />
             <p className="text-2xl text-white mb-8">Incoming call from {chatPartner.name}</p>
             <div className="flex gap-8">
@@ -129,12 +112,9 @@ export function VideoCallDialog({ open, onOpenChange, chatPartner, callId: initi
           </div>
         )}
 
-        <div className="flex justify-center items-center gap-4 p-4 border-t bg-card">
+        <div className="flex justify-center items-center gap-4 p-6 border-t bg-card">
           <Button variant={isMuted ? 'secondary' : 'ghost'} size="icon" className="rounded-full w-14 h-14" onClick={handleToggleMute} disabled={!localStream}>
             {isMuted ? <MicOff className="h-6 w-6" /> : <Mic className="h-6 w-6" />}
-          </Button>
-          <Button variant={isCameraOff ? 'secondary' : 'ghost'} size="icon" className="rounded-full w-14 h-14" onClick={handleToggleCamera} disabled={!localStream}>
-            {isCameraOff ? <VideoOff className="h-6 w-6" /> : <Video className="h-6 w-6" />}
           </Button>
           <Button variant="destructive" size="icon" className="rounded-full w-14 h-14" onClick={handleHangUp}>
             <PhoneOff className="h-6 w-6" />

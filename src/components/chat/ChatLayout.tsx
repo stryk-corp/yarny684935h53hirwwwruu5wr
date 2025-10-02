@@ -7,7 +7,7 @@ import { generateUsers } from "@/lib/user-generator";
 import type { Chat, User } from "@/types";
 import { useFirestore } from "@/firebase";
 import { collection, query, where, onSnapshot } from "firebase/firestore";
-import { VideoCallDialog } from "./VideoCallDialog";
+import { VoiceCallDialog } from "./VoiceCallDialog";
 
 export function ChatLayout() {
   const guestId = useGuestId();
@@ -17,7 +17,7 @@ export function ChatLayout() {
   
   const [incomingCall, setIncomingCall] = useState<{ callId: string; callerId: string; calleeId: string } | null>(null);
   const [callChatPartner, setCallChatPartner] = useState<User | null>(null);
-  const [isVideocallOpen, setIsVideoCallOpen] = useState(false);
+  const [isVoicecallOpen, setIsVoiceCallOpen] = useState(false);
 
   const firestore = useFirestore();
 
@@ -31,7 +31,7 @@ export function ChatLayout() {
       const partner = generatedUsers.find(u => u.id === incomingCall.callerId);
       setCallChatPartner(partner || null);
       if (partner) {
-        setIsVideoCallOpen(true);
+        setIsVoiceCallOpen(true);
       }
     }
   }, [incomingCall]);
@@ -53,7 +53,7 @@ export function ChatLayout() {
         });
       } else {
         setIncomingCall(null);
-        setIsVideoCallOpen(false);
+        setIsVoiceCallOpen(false);
       }
     });
 
@@ -118,7 +118,7 @@ export function ChatLayout() {
 
 
   const handleCallDialogClose = () => {
-    setIsVideoCallOpen(false);
+    setIsVoiceCallOpen(false);
     setIncomingCall(null);
     setCallChatPartner(null);
   }
@@ -143,9 +143,9 @@ export function ChatLayout() {
           onSendMessage={handleSendMessage}
         />
       </main>
-      {isVideocallOpen && callChatPartner && incomingCall && (
-         <VideoCallDialog
-           open={isVideocallOpen}
+      {isVoicecallOpen && callChatPartner && incomingCall && (
+         <VoiceCallDialog
+           open={isVoicecallOpen}
            onOpenChange={handleCallDialogClose}
            chatPartner={callChatPartner}
            callId={incomingCall.callId}

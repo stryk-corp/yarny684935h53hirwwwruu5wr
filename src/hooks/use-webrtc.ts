@@ -11,6 +11,7 @@ import {
   deleteDoc,
   writeBatch,
   query,
+  getDocs,
 } from 'firebase/firestore';
 import type { Firestore } from 'firebase/firestore';
 
@@ -216,8 +217,8 @@ export function useWebRTC({
         for (const coll of collections) {
             const collRef = collection(callDocRef, coll);
             const q = query(collRef);
-            const snapshot = await getDoc(q); // This is incorrect, should be getDocs
-             if (snapshot.docs) { // Check if docs exists
+            const snapshot = await getDocs(q);
+             if (snapshot.docs) { 
                 snapshot.docs.forEach((doc) => batch.delete(doc.ref));
             }
         }

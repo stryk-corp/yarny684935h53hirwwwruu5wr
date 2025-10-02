@@ -1,11 +1,11 @@
 
 // Your web app's Firebase configuration
-// Replace with your actual config from the Firebase console
+// Go to your Firebase project console to get this object.
 export const firebaseConfig = {
-  apiKey: "REPLACE_WITH_YOUR_API_KEY",
-  authDomain: "REPLACE_WITH_YOUR_AUTH_DOMAIN",
-  projectId: "REPLACE_WITH_YOUR_PROJECT_ID",
-  storageBucket: "REPLACE_WITH_YOUR_STORAGE_BUCKET",
-  messagingSenderId: "REPLACE_WITH_YOUR_MESSAGING_SENDER_ID",
-  appId: "REPLACE_WITH_YOUR_APP_ID"
+  apiKey: "AIzaSyAet7Q64K-gUBjdkTPe8j2TPvB9bAuNch0",
+  authDomain: "stryknet1.firebaseapp.com",
+  projectId: "stryknet1",
+  storageBucket: "stryknet1.firebasestorage.app",
+  messagingSenderId: "194015369680",
+  appId: "1:194015369680:web:a42a49d106693c039741d5"
 };

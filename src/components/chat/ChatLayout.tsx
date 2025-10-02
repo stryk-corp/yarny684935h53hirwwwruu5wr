@@ -5,16 +5,62 @@ import { ChatView } from "./ChatView";
 import { useGuestId } from "@/hooks/use-guest-id";
 import { generateUsers } from "@/lib/user-generator";
 import type { Chat, User } from "@/types";
+import { useFirestore } from "@/firebase";
+import { collection, query, where, onSnapshot } from "firebase/firestore";
+import { VideoCallDialog } from "./VideoCallDialog";
 
 export function ChatLayout() {
   const guestId = useGuestId();
   const [users, setUsers] = useState<User[]>([]);
   const [chats, setChats] = useState<Chat[]>([]);
   const [selectedChat, setSelectedChat] = useState<Chat | null>(null);
+  
+  const [incomingCall, setIncomingCall] = useState<{ callId: string; callerId: string; calleeId: string } | null>(null);
+  const [callChatPartner, setCallChatPartner] = useState<User | null>(null);
+  const [isVideocallOpen, setIsVideoCallOpen] = useState(false);
+
+  const firestore = useFirestore();
 
   useEffect(() => {
-    setUsers(generateUsers(15));
-  }, []);
+    const generatedUsers = generateUsers(15);
+    setUsers(generatedUsers);
+    
+    // Simulate finding a chat partner for an incoming call.
+    // In a real app, you'd fetch this user's data based on the callerId.
+    if (incomingCall) {
+      const partner = generatedUsers.find(u => u.id === incomingCall.callerId);
+      setCallChatPartner(partner || null);
+      if (partner) {
+        setIsVideoCallOpen(true);
+      }
+    }
+  }, [incomingCall]);
+  
+  useEffect(() => {
+    if (!firestore || !guestId) return;
+
+    const callsRef = collection(firestore, 'calls');
+    const q = query(callsRef, where('calleeId', '==', guestId), where('status', '==', 'pending'));
+
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      if (!snapshot.empty) {
+        const callDoc = snapshot.docs[0];
+        const callData = callDoc.data();
+        setIncomingCall({
+          callId: callDoc.id,
+          callerId: callData.callerId,
+          calleeId: callData.calleeId
+        });
+      } else {
+        setIncomingCall(null);
+        setIsVideoCallOpen(false);
+      }
+    });
+
+    return () => unsubscribe();
+
+  }, [firestore, guestId]);
+
 
   const handleSelectChat = (chat: Chat) => {
     setSelectedChat(chat);
@@ -71,6 +117,12 @@ export function ChatLayout() {
   };
 
 
+  const handleCallDialogClose = () => {
+    setIsVideoCallOpen(false);
+    setIncomingCall(null);
+    setCallChatPartner(null);
+  }
+
   return (
     <div className="flex h-screen w-full bg-background">
       <div className="w-full max-w-xs xl:w-96 hidden md:block">
@@ -91,6 +143,15 @@ export function ChatLayout() {
           onSendMessage={handleSendMessage}
         />
       </main>
+      {isVideocallOpen && callChatPartner && incomingCall && (
+         <VideoCallDialog
+           open={isVideocallOpen}
+           onOpenChange={handleCallDialogClose}
+           chatPartner={callChatPartner}
+           callId={incomingCall.callId}
+           isReceivingCall={true}
+         />
+       )}
     </div>
   );
 }

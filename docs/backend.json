@@ -59,13 +59,13 @@
       },
       "description": "ICE candidates from the callee."
     },
-    "/calls/{callId}/offer": {
+    "/calls/{callId}/offer/desc": {
         "schema": {
             "$ref": "#/entities/sessionDescription"
         },
         "description": "The offer for the call."
     },
-    "/calls/{callId}/answer": {
+    "/calls/{callId}/answer/desc": {
         "schema": {
             "$ref": "#/entities/sessionDescription"
         },

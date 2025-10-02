@@ -1,6 +1,6 @@
 'use client';
 import { Button } from "@/components/ui/button";
-import { Users } from "lucide-react";
+import { Users, Phone } from "lucide-react";
 import type { Chat } from "@/types";
 import { UserAvatar } from "./UserAvatar";
 

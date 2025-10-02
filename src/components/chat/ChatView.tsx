@@ -8,7 +8,7 @@ interface ChatViewProps {
   chat: Chat | null;
   guestId: string | null;
   users: User[];
-  onSendMessage: (chatId: string, text: string) => void;
+  onSendMessage: (chatId: string, message: Omit<Message, 'id' | 'senderId' | 'timestamp'>) => void;
 }
 
 export function ChatView({ chat, guestId, users, onSendMessage }: ChatViewProps) {
@@ -22,8 +22,8 @@ export function ChatView({ chat, guestId, users, onSendMessage }: ChatViewProps)
     );
   }
 
-  const handleSendMessage = (text: string) => {
-    onSendMessage(chat.id, text);
+  const handleSendMessage = (message: Omit<Message, 'id' | 'senderId' | 'timestamp'>) => {
+    onSendMessage(chat.id, message);
   };
 
   return (

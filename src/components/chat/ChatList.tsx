@@ -3,12 +3,37 @@ import type { Chat } from "@/types";
 import { cn } from "@/lib/utils";
 import { UserAvatar } from "./UserAvatar";
 import { format } from "date-fns";
+import { Mic, Image as ImageIcon, Video, File } from 'lucide-react';
 
 interface ChatListProps {
   chats: Chat[];
   selectedChatId: string | null;
   onSelectChat: (chat: Chat) => void;
 }
+
+const LastMessagePreview = ({ chat }: { chat: Chat }) => {
+  if (chat.messages.length === 0) {
+    return <p className="text-sm text-muted-foreground truncate">No messages yet</p>;
+  }
+
+  const lastMessage = chat.messages[chat.messages.length - 1];
+
+  switch (lastMessage.type) {
+    case 'text':
+      return <p className="text-sm text-muted-foreground truncate">{lastMessage.text}</p>;
+    case 'image':
+      return <div className="flex items-center gap-1 text-sm text-muted-foreground"><ImageIcon className="h-4 w-4" /> Photo</div>;
+    case 'video':
+      return <div className="flex items-center gap-1 text-sm text-muted-foreground"><Video className="h-4 w-4" /> Video</div>;
+    case 'audio':
+      return <div className="flex items-center gap-1 text-sm text-muted-foreground"><Mic className="h-4 w-4" /> Voice Note</div>;
+    case 'document':
+      return <div className="flex items-center gap-1 text-sm text-muted-foreground"><File className="h-4 w-4" /> File</div>;
+    default:
+      return null;
+  }
+}
+
 
 export function ChatList({ chats, selectedChatId, onSelectChat }: ChatListProps) {
   if (chats.length === 0) {
@@ -43,9 +68,7 @@ export function ChatList({ chats, selectedChatId, onSelectChat }: ChatListProps)
                 )}
               </div>
               <div className="flex items-center justify-between">
-                <p className="text-sm text-muted-foreground truncate">
-                  {chat.messages.length > 0 ? chat.messages[chat.messages.length - 1].text : "No messages yet"}
-                </p>
+                <LastMessagePreview chat={chat} />
                 {chat.unreadCount && chat.unreadCount > 0 ? (
                   <span className="bg-primary text-primary-foreground text-xs font-bold rounded-full h-5 w-5 flex items-center justify-center">
                     {chat.unreadCount}

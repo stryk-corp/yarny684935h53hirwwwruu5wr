@@ -4,10 +4,7 @@ import { Sidebar } from "./Sidebar";
 import { ChatView } from "./ChatView";
 import { useGuestId } from "@/hooks/use-guest-id";
 import { generateUsers } from "@/lib/user-generator";
-import type { Chat, User } from "@/types";
-import { useFirestore } from "@/firebase";
-import { collection, query, where, onSnapshot } from "firebase/firestore";
-import { VoiceCallDialog } from "./VoiceCallDialog";
+import type { Chat, User, Message } from "@/types";
 
 export function ChatLayout() {
   const guestId = useGuestId();
@@ -15,52 +12,10 @@ export function ChatLayout() {
   const [chats, setChats] = useState<Chat[]>([]);
   const [selectedChat, setSelectedChat] = useState<Chat | null>(null);
   
-  const [incomingCall, setIncomingCall] = useState<{ callId: string; callerId: string; calleeId: string } | null>(null);
-  const [callChatPartner, setCallChatPartner] = useState<User | null>(null);
-  const [isVoicecallOpen, setIsVoiceCallOpen] = useState(false);
-
-  const firestore = useFirestore();
-
   useEffect(() => {
     const generatedUsers = generateUsers(15);
     setUsers(generatedUsers);
-    
-    // Simulate finding a chat partner for an incoming call.
-    // In a real app, you'd fetch this user's data based on the callerId.
-    if (incomingCall) {
-      const partner = generatedUsers.find(u => u.id === incomingCall.callerId);
-      setCallChatPartner(partner || null);
-      if (partner) {
-        setIsVoiceCallOpen(true);
-      }
-    }
-  }, [incomingCall]);
-  
-  useEffect(() => {
-    if (!firestore || !guestId) return;
-
-    const callsRef = collection(firestore, 'calls');
-    const q = query(callsRef, where('calleeId', '==', guestId), where('status', '==', 'pending'));
-
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      if (!snapshot.empty) {
-        const callDoc = snapshot.docs[0];
-        const callData = callDoc.data();
-        setIncomingCall({
-          callId: callDoc.id,
-          callerId: callData.callerId,
-          calleeId: callData.calleeId
-        });
-      } else {
-        setIncomingCall(null);
-        setIsVoiceCallOpen(false);
-      }
-    });
-
-    return () => unsubscribe();
-
-  }, [firestore, guestId]);
-
+  }, []);
 
   const handleSelectChat = (chat: Chat) => {
     setSelectedChat(chat);
@@ -70,12 +25,12 @@ export function ChatLayout() {
     ));
   };
   
-  const handleSendMessage = (chatId: string, text: string) => {
+  const handleSendMessage = (chatId: string, message: Omit<Message, 'id' | 'senderId' | 'timestamp'>) => {
     if (!guestId) return;
 
-    const newMessage = {
+    const newMessage: Message = {
+      ...message,
       id: `msg-${Date.now()}`,
-      text,
       timestamp: Date.now(),
       senderId: guestId,
     };
@@ -116,13 +71,6 @@ export function ChatLayout() {
     setSelectedChat(newChat);
   };
 
-
-  const handleCallDialogClose = () => {
-    setIsVoiceCallOpen(false);
-    setIncomingCall(null);
-    setCallChatPartner(null);
-  }
-
   return (
     <div className="flex h-screen w-full bg-background">
       <div className="w-full max-w-xs xl:w-96 hidden md:block">
@@ -143,15 +91,6 @@ export function ChatLayout() {
           onSendMessage={handleSendMessage}
         />
       </main>
-      {isVoicecallOpen && callChatPartner && incomingCall && (
-         <VoiceCallDialog
-           open={isVoicecallOpen}
-           onOpenChange={handleCallDialogClose}
-           chatPartner={callChatPartner}
-           callId={incomingCall.callId}
-           isReceivingCall={true}
-         />
-       )}
     </div>
   );
 }

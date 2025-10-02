@@ -7,10 +7,19 @@ export type User = {
 
 export type Message = {
   id: string;
-  text: string;
   timestamp: number;
   senderId: string;
   sender?: User;
+  type: 'text' | 'image' | 'video' | 'audio' | 'document';
+  text?: string;
+  file?: {
+    url: string;
+    name: string;
+    size: number;
+  };
+  audioMeta?: {
+    duration: number;
+  }
 };
 
 export type Chat = {

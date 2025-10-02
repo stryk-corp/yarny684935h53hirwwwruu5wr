@@ -1,38 +1,70 @@
 {
   "entities": {
-    "call": {
-      "title": "Call",
-      "description": "Represents a WebRTC call session.",
+    "user": {
+      "title": "User",
+      "description": "Represents a user in the chat application.",
       "type": "object",
       "properties": {
-        "callerId": {
+        "name": {
           "type": "string"
         },
-        "calleeId": {
+        "avatarUrl": {
           "type": "string"
         },
-        "status": {
-          "type": "string",
-          "enum": ["pending", "active", "ended"]
+        "online": {
+          "type": "boolean"
         }
       }
     },
-    "iceCandidate": {
-      "title": "ICE Candidate",
-      "description": "A candidate for establishing a WebRTC connection.",
-      "type": "object",
-      "properties": {}
-    },
-    "sessionDescription": {
-      "title": "Session Description",
-      "description": "A WebRTC session description (offer or answer).",
+    "message": {
+      "title": "Message",
+      "description": "Represents a chat message.",
       "type": "object",
       "properties": {
-        "sdp": {
+        "timestamp": {
+          "type": "number"
+        },
+        "senderId": {
           "type": "string"
         },
         "type": {
+          "type": "string",
+          "enum": ["text", "image", "video", "audio", "document"]
+        },
+        "text": {
           "type": "string"
+        },
+        "fileUrl": {
+          "type": "string"
+        },
+        "fileName": {
+          "type": "string"
+        },
+        "fileSize": {
+          "type": "number"
+        },
+        "audioDuration": {
+          "type": "number"
+        }
+      }
+    },
+    "chat": {
+      "title": "Chat",
+      "description": "Represents a chat session between users.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["private", "group"]
+        },
+        "name": {
+          "type": "string"
+        },
+        "participantIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       }
     }
@@ -41,35 +73,23 @@
     "providers": []
   },
   "firestore": {
-    "/calls/{callId}": {
+    "/chats/{chatId}": {
       "schema": {
-        "$ref": "#/entities/call"
+        "$ref": "#/entities/chat"
       },
-      "description": "Stores all call sessions."
+      "description": "Stores all chat sessions."
     },
-    "/calls/{callId}/offerCandidates/{candidateId}": {
+    "/chats/{chatId}/messages/{messageId}": {
       "schema": {
-        "$ref": "#/entities/iceCandidate"
+        "$ref": "#/entities/message"
       },
-      "description": "ICE candidates from the caller."
+      "description": "Stores all messages for a given chat."
     },
-    "/calls/{callId}/answerCandidates/{candidateId}": {
+    "/users/{userId}": {
       "schema": {
-        "$ref": "#/entities/iceCandidate"
+        "$ref": "#/entities/user"
       },
-      "description": "ICE candidates from the callee."
-    },
-    "/calls/{callId}/offer/desc": {
-        "schema": {
-            "$ref": "#/entities/sessionDescription"
-        },
-        "description": "The offer for the call."
-    },
-    "/calls/{callId}/answer/desc": {
-        "schema": {
-            "$ref": "#/entities/sessionDescription"
-        },
-        "description": "The answer for the call."
+      "description": "Stores user profiles."
     }
   }
 }

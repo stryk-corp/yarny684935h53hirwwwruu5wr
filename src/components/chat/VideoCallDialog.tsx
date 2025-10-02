@@ -27,26 +27,26 @@ export function VideoCallDialog({ open, onOpenChange, chatPartner }: VideoCallDi
   const { toast } = useToast();
 
   useEffect(() => {
-    if (open) {
-      const getCameraPermission = async () => {
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-          setHasCameraPermission(true);
+    const getCameraPermission = async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+        setHasCameraPermission(true);
 
-          if (videoRef.current) {
-            videoRef.current.srcObject = stream;
-          }
-        } catch (error) {
-          console.error('Error accessing camera:', error);
-          setHasCameraPermission(false);
-          toast({
-            variant: 'destructive',
-            title: 'Camera Access Denied',
-            description: 'Please enable camera permissions in your browser settings to use this app.',
-          });
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
         }
-      };
+      } catch (error) {
+        console.error('Error accessing camera:', error);
+        setHasCameraPermission(false);
+        toast({
+          variant: 'destructive',
+          title: 'Camera Access Denied',
+          description: 'Please enable camera permissions in your browser settings to use this app.',
+        });
+      }
+    };
 
+    if (open) {
       getCameraPermission();
     } else {
       // Cleanup when dialog closes
@@ -56,6 +56,15 @@ export function VideoCallDialog({ open, onOpenChange, chatPartner }: VideoCallDi
         videoRef.current.srcObject = null;
       }
       setHasCameraPermission(null);
+    }
+
+    return () => {
+      // Ensure cleanup happens on unmount as well
+      if (videoRef.current && videoRef.current.srcObject) {
+        const stream = videoRef.current.srcObject as MediaStream;
+        stream.getTracks().forEach(track => track.stop());
+        videoRef.current.srcObject = null;
+      }
     }
   }, [open, toast]);
   
@@ -71,8 +80,6 @@ export function VideoCallDialog({ open, onOpenChange, chatPartner }: VideoCallDi
     if (videoRef.current && videoRef.current.srcObject) {
       const stream = videoRef.current.srcObject as MediaStream;
       stream.getVideoTracks().forEach(track => track.enabled = !track.enabled);
-      setIsCameraOff(!isCameraOff);
-    } else {
       setIsCameraOff(!isCameraOff);
     }
   }
@@ -92,17 +99,15 @@ export function VideoCallDialog({ open, onOpenChange, chatPartner }: VideoCallDi
           {/* Own video */}
           <div className="relative bg-secondary rounded-lg flex items-center justify-center overflow-hidden">
              <video ref={videoRef} className="w-full h-full object-cover" autoPlay muted />
-             {!hasCameraPermission && (
+             {hasCameraPermission === false && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center bg-secondary">
                   <VideoOff className="h-16 w-16 text-muted-foreground" />
-                   {hasCameraPermission === false && (
-                     <Alert variant="destructive" className="mt-4 w-auto">
-                        <AlertTitle>Camera Access Required</AlertTitle>
-                        <AlertDescription>
-                          Please allow camera access.
-                        </AlertDescription>
+                    <Alert variant="destructive" className="mt-4 w-auto">
+                      <AlertTitle>Camera Access Required</AlertTitle>
+                      <AlertDescription>
+                        Please allow camera access.
+                      </AlertDescription>
                     </Alert>
-                   )}
                 </div>
              )}
              <span className="absolute bottom-2 left-2 bg-black/50 text-white text-sm px-2 py-1 rounded">You</span>

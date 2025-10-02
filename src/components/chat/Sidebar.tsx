@@ -1,9 +1,9 @@
 'use client';
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ChatList } from "./ChatList";
-import type { Chat } from "@/types";
+import type { Chat, User } from "@/types";
 import { Copy, MessageSquarePlus, Search } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { NewChatDialog } from './NewChatDialog';
@@ -11,13 +11,16 @@ import { NewChatDialog } from './NewChatDialog';
 interface SidebarProps {
   guestId: string | null;
   chats: Chat[];
+  users: User[];
   selectedChatId: string | null;
   onSelectChat: (chat: Chat) => void;
+  onNewChat: (user: User) => void;
 }
 
-export function Sidebar({ guestId, chats, selectedChatId, onSelectChat }: SidebarProps) {
+export function Sidebar({ guestId, chats, users, selectedChatId, onSelectChat, onNewChat }: SidebarProps) {
   const { toast } = useToast();
   const [isNewChatDialogOpen, setIsNewChatDialogOpen] = useState(false);
+  const [searchTerm, setSearchTerm] = useState("");
 
   const handleCopyId = () => {
     if (guestId) {
@@ -28,6 +31,12 @@ export function Sidebar({ guestId, chats, selectedChatId, onSelectChat }: Sideba
       });
     }
   };
+
+  const filteredChats = useMemo(() => {
+    return chats.filter(chat => 
+        chat.name.toLowerCase().includes(searchTerm.toLowerCase())
+    );
+  }, [chats, searchTerm]);
 
   return (
     <div className="flex flex-col h-full bg-card border-r border-border">
@@ -47,7 +56,12 @@ export function Sidebar({ guestId, chats, selectedChatId, onSelectChat }: Sideba
       <div className="p-4 border-b border-border">
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input placeholder="Search chats..." className="pl-9" />
+          <Input 
+            placeholder="Search chats..." 
+            className="pl-9" 
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
         </div>
         <Button className="w-full mt-4" onClick={() => setIsNewChatDialogOpen(true)}>
           <MessageSquarePlus className="mr-2 h-4 w-4" />
@@ -55,8 +69,13 @@ export function Sidebar({ guestId, chats, selectedChatId, onSelectChat }: Sideba
         </Button>
       </div>
       
-      <ChatList chats={chats} selectedChatId={selectedChatId} onSelectChat={onSelectChat} />
-      <NewChatDialog open={isNewChatDialogOpen} onOpenChange={setIsNewChatDialogOpen} />
+      <ChatList chats={filteredChats} selectedChatId={selectedChatId} onSelectChat={onSelectChat} />
+      <NewChatDialog 
+        open={isNewChatDialogOpen} 
+        onOpenChange={setIsNewChatDialogOpen}
+        users={users}
+        onNewChat={onNewChat}
+      />
     </div>
   );
 }

@@ -11,6 +11,13 @@ interface ChatListProps {
 }
 
 export function ChatList({ chats, selectedChatId, onSelectChat }: ChatListProps) {
+  if (chats.length === 0) {
+    return (
+        <div className="p-4 text-center text-muted-foreground">
+            No chats yet. Start a new conversation!
+        </div>
+    )
+  }
   return (
     <ScrollArea className="h-full">
       <div className="flex flex-col gap-2 p-2">
@@ -29,9 +36,11 @@ export function ChatList({ chats, selectedChatId, onSelectChat }: ChatListProps)
             <div className="flex-1 overflow-hidden">
               <div className="flex items-center justify-between">
                 <p className="font-semibold truncate">{chat.name}</p>
-                <p className="text-xs text-muted-foreground">
-                  {chat.messages.length > 0 && format(chat.messages[chat.messages.length - 1].timestamp, "HH:mm")}
-                </p>
+                {chat.messages.length > 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    {format(chat.messages[chat.messages.length - 1].timestamp, "HH:mm")}
+                  </p>
+                )}
               </div>
               <div className="flex items-center justify-between">
                 <p className="text-sm text-muted-foreground truncate">

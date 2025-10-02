@@ -1,53 +1,73 @@
+'use client';
+import { useState } from "react";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
   DialogDescription,
-  DialogFooter,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Search } from "lucide-react";
+import type { User } from "@/types";
+import { UserAvatar } from "./UserAvatar";
 
 interface NewChatDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  users: User[];
+  onNewChat: (user: User) => void;
 }
 
-export function NewChatDialog({ open, onOpenChange }: NewChatDialogProps) {
+export function NewChatDialog({ open, onOpenChange, users, onNewChat }: NewChatDialogProps) {
+  const [searchTerm, setSearchTerm] = useState("");
+
+  const onlineUsers = users.filter(u => u.online);
+
+  const filteredUsers = onlineUsers.filter(user =>
+    user.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    user.id.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+  
+  const handleSelectUser = (user: User) => {
+    onNewChat(user);
+    onOpenChange(false);
+    setSearchTerm("");
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
           <DialogTitle>Start New Chat</DialogTitle>
           <DialogDescription>
-            Enter a Guest ID to start a private chat or create a new group.
+            Search for online users by name or guest ID.
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-4 py-4">
-          <div className="space-y-2">
-            <Label htmlFor="guestId">Start private chat</Label>
-            <Input id="guestId" placeholder="Enter Guest ID" />
-            <Button className="w-full mt-2">Chat</Button>
-          </div>
-
-          <div className="relative">
-            <div className="absolute inset-0 flex items-center">
-              <span className="w-full border-t" />
-            </div>
-            <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-background px-2 text-muted-foreground">
-                Or
-              </span>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-             <Label htmlFor="groupName">Create group chat</Label>
-            <Input id="groupName" placeholder="Enter group name" />
-            <Button className="w-full mt-2">Create Group</Button>
-          </div>
+        <div className="relative mt-4">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input 
+            placeholder="Search by name or guest ID..." 
+            className="pl-9"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)} 
+          />
+        </div>
+        <div className="mt-4 space-y-2 h-64 overflow-y-auto">
+            {filteredUsers.length > 0 ? (
+                filteredUsers.map(user => (
+                    <Button key={user.id} variant="ghost" className="w-full flex justify-start items-center gap-3" onClick={() => handleSelectUser(user)}>
+                        <UserAvatar user={user} />
+                        <div>
+                            <p className="font-semibold">{user.name}</p>
+                            <p className="text-xs text-muted-foreground font-mono">{user.id}</p>
+                        </div>
+                    </Button>
+                ))
+            ): (
+                <p className="text-center text-muted-foreground pt-8">No online users found.</p>
+            )}
         </div>
       </DialogContent>
     </Dialog>

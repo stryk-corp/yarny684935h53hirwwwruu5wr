@@ -1,15 +1,20 @@
 'use client';
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Sidebar } from "./Sidebar";
 import { ChatView } from "./ChatView";
 import { useGuestId } from "@/hooks/use-guest-id";
-import { mockChats, mockUsers } from "@/lib/mock-data";
-import type { Chat } from "@/types";
+import { generateUsers } from "@/lib/user-generator";
+import type { Chat, User } from "@/types";
 
 export function ChatLayout() {
   const guestId = useGuestId();
-  const [chats, setChats] = useState<Chat[]>(mockChats);
+  const [users, setUsers] = useState<User[]>([]);
+  const [chats, setChats] = useState<Chat[]>([]);
   const [selectedChat, setSelectedChat] = useState<Chat | null>(null);
+
+  useEffect(() => {
+    setUsers(generateUsers(15));
+  }, []);
 
   const handleSelectChat = (chat: Chat) => {
     setSelectedChat(chat);
@@ -42,6 +47,29 @@ export function ChatLayout() {
       })
     );
   };
+  
+  const handleNewChat = (user: User) => {
+    if (!guestId) return;
+
+    const existingChat = chats.find(c => c.type === 'private' && c.participants.some(p => p.id === user.id));
+    if (existingChat) {
+      setSelectedChat(existingChat);
+      return;
+    }
+
+    const newChat: Chat = {
+      id: `chat-${Date.now()}`,
+      type: 'private',
+      name: user.name,
+      participants: [user],
+      messages: [],
+      avatarUrl: user.avatarUrl,
+      unreadCount: 0,
+    };
+    setChats(prev => [newChat, ...prev]);
+    setSelectedChat(newChat);
+  };
+
 
   return (
     <div className="flex h-screen w-full bg-background">
@@ -49,15 +77,17 @@ export function ChatLayout() {
         <Sidebar 
           guestId={guestId} 
           chats={chats} 
+          users={users}
           selectedChatId={selectedChat?.id ?? null}
           onSelectChat={handleSelectChat}
+          onNewChat={handleNewChat}
         />
       </div>
       <main className="flex-1">
         <ChatView 
           chat={selectedChat}
           guestId={guestId}
-          users={mockUsers}
+          users={users}
           onSendMessage={handleSendMessage}
         />
       </main>

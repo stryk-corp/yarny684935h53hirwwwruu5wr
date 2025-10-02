@@ -1,0 +1,75 @@
+{
+  "entities": {
+    "call": {
+      "title": "Call",
+      "description": "Represents a WebRTC call session.",
+      "type": "object",
+      "properties": {
+        "callerId": {
+          "type": "string"
+        },
+        "calleeId": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "active", "ended"]
+        }
+      }
+    },
+    "iceCandidate": {
+      "title": "ICE Candidate",
+      "description": "A candidate for establishing a WebRTC connection.",
+      "type": "object",
+      "properties": {}
+    },
+    "sessionDescription": {
+      "title": "Session Description",
+      "description": "A WebRTC session description (offer or answer).",
+      "type": "object",
+      "properties": {
+        "sdp": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "auth": {
+    "providers": []
+  },
+  "firestore": {
+    "/calls/{callId}": {
+      "schema": {
+        "$ref": "#/entities/call"
+      },
+      "description": "Stores all call sessions."
+    },
+    "/calls/{callId}/offerCandidates/{candidateId}": {
+      "schema": {
+        "$ref": "#/entities/iceCandidate"
+      },
+      "description": "ICE candidates from the caller."
+    },
+    "/calls/{callId}/answerCandidates/{candidateId}": {
+      "schema": {
+        "$ref": "#/entities/iceCandidate"
+      },
+      "description": "ICE candidates from the callee."
+    },
+    "/calls/{callId}/offer": {
+        "schema": {
+            "$ref": "#/entities/sessionDescription"
+        },
+        "description": "The offer for the call."
+    },
+    "/calls/{callId}/answer": {
+        "schema": {
+            "$ref": "#/entities/sessionDescription"
+        },
+        "description": "The answer for the call."
+    }
+  }
+}

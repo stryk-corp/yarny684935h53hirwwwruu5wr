@@ -2,37 +2,40 @@
  * @fileoverview Firestore Security Rules for WebRTC call sessions.
  *
  * Core Philosophy:
- * This ruleset enforces a shared access model for WebRTC calls. Users can participate in a call if they are either the caller or the callee, identified by their respective UIDs.
- * Only authenticated users can participate in calls.
+ * This ruleset enforces a shared-access model, where participants in a call
+ * (the caller and callee) have read and write access to call-related data.
  *
  * Data Structure:
- * - /calls/{callId}: Stores call metadata, including callerId, calleeId, and status.
- * - /calls/{callId}/offerCandidates/{candidateId}: Stores ICE candidates from the caller.
- * - /calls/{callId}/answerCandidates/{candidateId}: Stores ICE candidates from the callee.
- * - /calls/{callId}/offer/desc: Stores the session description offer.
- * - /calls/{callId}/answer/desc: Stores the session description answer.
+ * - /calls/{callId}:  Root collection for call sessions. Each document stores
+ *   call metadata (callerId, calleeId, status).
+ * - /calls/{callId}/offerCandidates/{candidateId}: Subcollection for ICE
+ *   candidates from the caller.
+ * - /calls/{callId}/answerCandidates/{candidateId}: Subcollection for ICE
+ *   candidates from the callee.
+ * - /calls/{callId}/offer/desc: Document for storing the offer session description
+ * - /calls/{callId}/answer/desc: Document for storing the answer session description
  *
  * Key Security Decisions:
- * - Only the caller and callee can read or write call-related data.
- * - Users must be authenticated to access any call data.
+ * - Only the caller and callee can read or write call data.
+ * - Schema validation is relaxed to allow for rapid prototyping.
  *
  * Denormalization for Authorization:
- * The `callerId` and `calleeId` fields in the `/calls/{callId}` document are used to determine access.  This avoids needing separate membership documents or complex queries.
+ * The `calls` document stores both `callerId` and `calleeId`. This denormalization
+ * is crucial for efficient security rules, allowing us to verify call participation
+ * without additional reads.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Controls access to call documents. Only the caller and callee can read or write call data.
+     * @description Controls access to the /calls/{callId} collection.
      * @path /calls/{callId}
-     * @allow (get, list) User is caller or callee.
-     * @deny (get, list) User is not the caller or callee.
-     * @allow (create) User is the caller. The `callerId` and `calleeId` fields must match the authenticated user or be empty for calleeId..
-     * @deny (create) User is not the caller. The `callerId` and `calleeId` do not match the authenticated user.
-     * @allow (update, delete) User is the caller or callee.
-     * @deny (update, delete) User is not the caller or callee, or the document does not exist.
-     * @principle Enforces shared access based on caller/callee roles.
+     * @allow (get, list) if the user is either the caller or the callee.
+     * @allow (create, update, delete) if the user is either the caller or the callee.
+     * @deny (create) if the callerId or calleeId are not set correctly.
+     * @deny (update, delete) if the call document does not exist.
+     * @principle Enforces shared access based on the callerId and calleeId.
      */
     match /calls/{callId} {
       function isCaller(callId) {
@@ -44,168 +47,133 @@ service cloud.firestore {
       }
 
       function isParticipant(callId) {
-        return isSignedIn() && (request.auth.uid == resource.data.callerId || request.auth.uid == resource.data.calleeId);
+        return isSignedIn() && (isCaller(callId) || isCallee(callId));
       }
 
       function isExistingParticipant(callId) {
-          return resource != null && isParticipant(callId);
+          return isSignedIn() && (resource != null) && (isCaller(callId) || isCallee(callId));
       }
 
-      function isValidCallCreate() {
-        return (request.resource.data.callerId == request.auth.uid) && (request.resource.data.calleeId is string);
+      function isSignedIn() {
+          return request.auth != null;
       }
 
-      allow get: if isSignedIn() && (request.auth.uid == resource.data.callerId || request.auth.uid == resource.data.calleeId);
-      allow list: if isSignedIn() && (request.auth.uid == resource.data.callerId || request.auth.uid == resource.data.calleeId);
-      allow create: if isSignedIn() && isValidCallCreate();
+      allow get, list: if isSignedIn() && isParticipant(callId);
+      allow create: if isSignedIn() && (request.resource.data.callerId == request.auth.uid || request.resource.data.calleeId == request.auth.uid);
       allow update: if isExistingParticipant(callId);
       allow delete: if isExistingParticipant(callId);
     }
 
     /**
-     * @description Controls access to offerCandidates subcollection. Only the caller and callee can read or write.
+     * @description Controls access to the /calls/{callId}/offerCandidates/{candidateId} subcollection.
      * @path /calls/{callId}/offerCandidates/{candidateId}
-     * @allow (get, list) User is the caller or callee of the parent call.
-     * @deny (get, list) User is not the caller or callee of the parent call.
-     * @allow (create) User is the caller of the parent call.
-     * @deny (create) User is not the caller of the parent call.
-     * @allow (update, delete) User is the caller of the parent call and the document exists.
-     * @deny (update, delete) User is not the caller of the parent call, or the document does not exist.
-     * @principle Enforces shared access based on caller/callee roles, inheriting from the parent call document.
+     * @allow (get, list) if the user is either the caller or the callee.
+     * @allow (create, update, delete) if the user is the caller.
+     * @deny (create, update, delete) if the call document does not exist.
+     * @principle Enforces shared access based on the callerId and calleeId, but restricts writing to the caller.
      */
     match /calls/{callId}/offerCandidates/{candidateId} {
+
       function isCallerOfParent(callId) {
-        return isSignedIn() && get(/databases/$(database)/documents/calls/$(callId)).data.callerId == request.auth.uid;
+        return get(/databases/$(database)/documents/calls/$(callId)).data.callerId == request.auth.uid;
       }
 
       function isCalleeOfParent(callId) {
-        return isSignedIn() && get(/databases/$(database)/documents/calls/$(callId)).data.calleeId == request.auth.uid;
+        return get(/databases/$(database)/documents/calls/$(callId)).data.calleeId == request.auth.uid;
       }
 
       function isParticipantOfParent(callId) {
-        return isCallerOfParent(callId) || isCalleeOfParent(callId);
+          return isSignedIn() && (isCallerOfParent(callId) || isCalleeOfParent(callId));
       }
 
-      function isExistingCallerOfParent(callId) {
-        return resource != null && isCallerOfParent(callId);
-      }
-
-      allow get: if isParticipantOfParent(callId);
-      allow list: if isParticipantOfParent(callId);
-      allow create: if isCallerOfParent(callId);
-      allow update: if isExistingCallerOfParent(callId);
-      allow delete: if isExistingCallerOfParent(callId);
+      allow get, list: if isSignedIn() && isParticipantOfParent(callId);
+      allow create: if isSignedIn() && isCallerOfParent(callId);
+      allow update: if isSignedIn() && isCallerOfParent(callId);
+      allow delete: if isSignedIn() && isCallerOfParent(callId);
     }
 
     /**
-     * @description Controls access to answerCandidates subcollection. Only the caller and callee can read or write.
+     * @description Controls access to the /calls/{callId}/answerCandidates/{candidateId} subcollection.
      * @path /calls/{callId}/answerCandidates/{candidateId}
-     * @allow (get, list) User is the caller or callee of the parent call.
-     * @deny (get, list) User is not the caller or callee of the parent call.
-     * @allow (create) User is the callee of the parent call.
-     * @deny (create) User is not the callee of the parent call.
-     * @allow (update, delete) User is the callee of the parent call and the document exists.
-     * @deny (update, delete) User is not the callee of the parent call, or the document does not exist.
-     * @principle Enforces shared access based on caller/callee roles, inheriting from the parent call document.
+     * @allow (get, list) if the user is either the caller or the callee.
+     * @allow (create, update, delete) if the user is the callee.
+     * @deny (create, update, delete) if the call document does not exist.
+     * @principle Enforces shared access based on the callerId and calleeId, but restricts writing to the callee.
      */
     match /calls/{callId}/answerCandidates/{candidateId} {
+
       function isCallerOfParent(callId) {
-        return isSignedIn() && get(/databases/$(database)/documents/calls/$(callId)).data.callerId == request.auth.uid;
+        return get(/databases/$(database)/documents/calls/$(callId)).data.callerId == request.auth.uid;
       }
 
       function isCalleeOfParent(callId) {
-        return isSignedIn() && get(/databases/$(database)/documents/calls/$(callId)).data.calleeId == request.auth.uid;
+        return get(/databases/$(database)/documents/calls/$(callId)).data.calleeId == request.auth.uid;
       }
 
       function isParticipantOfParent(callId) {
-        return isCallerOfParent(callId) || isCalleeOfParent(callId);
+          return isSignedIn() && (isCallerOfParent(callId) || isCalleeOfParent(callId));
       }
 
-      function isExistingCalleeOfParent(callId) {
-        return resource != null && isCalleeOfParent(callId);
-      }
-
-      allow get: if isParticipantOfParent(callId);
-      allow list: if isParticipantOfParent(callId);
-      allow create: if isCalleeOfParent(callId);
-      allow update: if isExistingCalleeOfParent(callId);
-      allow delete: if isExistingCalleeOfParent(callId);
-    }
-
-     /**
-      * @description Controls access to the offer description. Only the caller and callee can read or write.
-      * @path /calls/{callId}/offer/desc
-      * @allow (get) User is the caller or callee of the parent call.
-      * @deny (get) User is not the caller or callee of the parent call.
-      * @allow (create) User is the caller of the parent call.
-      * @deny (create) User is not the caller of the parent call.
-      * @allow (update, delete) User is the caller of the parent call and the document exists.
-      * @deny (update, delete) User is not the caller of the parent call, or the document does not exist.
-      * @principle Enforces shared access based on caller/callee roles, inheriting from the parent call document.
-      */
-    match /calls/{callId}/offer/desc {
-        function isCallerOfParent(callId) {
-          return isSignedIn() && get(/databases/$(database)/documents/calls/$(callId)).data.callerId == request.auth.uid;
-        }
-
-        function isCalleeOfParent(callId) {
-          return isSignedIn() && get(/databases/$(database)/documents/calls/$(callId)).data.calleeId == request.auth.uid;
-        }
-
-        function isParticipantOfParent(callId) {
-          return isCallerOfParent(callId) || isCalleeOfParent(callId);
-        }
-
-        function isExistingCallerOfParent(callId) {
-          return resource != null && isCallerOfParent(callId);
-        }
-
-        allow get: if isParticipantOfParent(callId);
-        allow list: if false;
-        allow create: if isCallerOfParent(callId);
-        allow update: if isExistingCallerOfParent(callId);
-        allow delete: if isExistingCallerOfParent(callId);
+      allow get, list: if isSignedIn() && isParticipantOfParent(callId);
+      allow create: if isSignedIn() && isCalleeOfParent(callId);
+      allow update: if isSignedIn() && isCalleeOfParent(callId);
+      allow delete: if isSignedIn() && isCalleeOfParent(callId);
     }
 
     /**
-     * @description Controls access to the answer description. Only the caller and callee can read or write.
-     * @path /calls/{callId}/answer/desc
-     * @allow (get) User is the caller or callee of the parent call.
-     * @deny (get) User is not the caller or callee of the parent call.
-     * @allow (create) User is the callee of the parent call.
-     * @deny (create) User is not the callee of the parent call.
-     * @allow (update, delete) User is the callee of the parent call and the document exists.
-     * @deny (update, delete) User is not the callee of the parent call, or the document does not exist.
-     * @principle Enforces shared access based on caller/callee roles, inheriting from the parent call document.
+     * @description Controls access to the /calls/{callId}/offer/desc document.
+     * @path /calls/{callId}/offer/desc
+     * @allow (get) if the user is either the caller or the callee.
+     * @allow (create, update, delete) if the user is the caller.
+     * @deny (create, update, delete) if the call document does not exist.
+     * @principle Enforces shared access based on the callerId and calleeId, but restricts writing to the caller.
      */
-    match /calls/{callId}/answer/desc {
-        function isCallerOfParent(callId) {
-          return isSignedIn() && get(/databases/$(database)/documents/calls/$(callId)).data.callerId == request.auth.uid;
-        }
+    match /calls/{callId}/offer/desc {
 
-        function isCalleeOfParent(callId) {
-          return isSignedIn() && get(/databases/$(database)/documents/calls/$(callId)).data.calleeId == request.auth.uid;
-        }
+      function isCallerOfParent(callId) {
+        return get(/databases/$(database)/documents/calls/$(callId)).data.callerId == request.auth.uid;
+      }
 
-        function isParticipantOfParent(callId) {
-          return isCallerOfParent(callId) || isCalleeOfParent(callId);
-        }
+      function isCalleeOfParent(callId) {
+        return get(/databases/$(database)/documents/calls/$(callId)).data.calleeId == request.auth.uid;
+      }
 
-        function isExistingCalleeOfParent(callId) {
-          return resource != null && isCalleeOfParent(callId);
-        }
+      function isParticipantOfParent(callId) {
+          return isSignedIn() && (isCallerOfParent(callId) || isCalleeOfParent(callId));
+      }
 
-        allow get: if isParticipantOfParent(callId);
-        allow list: if false;
-        allow create: if isCalleeOfParent(callId);
-        allow update: if isExistingCalleeOfParent(callId);
-        allow delete: if isExistingCalleeOfParent(callId);
+      allow get: if isSignedIn() && isParticipantOfParent(callId);
+      allow create: if isSignedIn() && isCallerOfParent(callId);
+      allow update: if isSignedIn() && isCallerOfParent(callId);
+      allow delete: if isSignedIn() && isCallerOfParent(callId);
     }
 
+    /**
+     * @description Controls access to the /calls/{callId}/answer/desc document.
+     * @path /calls/{callId}/answer/desc
+     * @allow (get) if the user is either the caller or the callee.
+     * @allow (create, update, delete) if the user is the callee.
+     * @deny (create, update, delete) if the call document does not exist.
+     * @principle Enforces shared access based on the callerId and calleeId, but restricts writing to the callee.
+     */
+    match /calls/{callId}/answer/desc {
 
-    // Generic helper function to check if the user is signed in
-    function isSignedIn() {
-      return request.auth != null;
+      function isCallerOfParent(callId) {
+        return get(/databases/$(database)/documents/calls/$(callId)).data.callerId == request.auth.uid;
+      }
+
+      function isCalleeOfParent(callId) {
+        return get(/databases/$(database)/documents/calls/$(callId)).data.calleeId == request.auth.uid;
+      }
+
+      function isParticipantOfParent(callId) {
+          return isSignedIn() && (isCallerOfParent(callId) || isCalleeOfParent(callId));
+      }
+
+      allow get: if isSignedIn() && isParticipantOfParent(callId);
+      allow create: if isSignedIn() && isCalleeOfParent(callId);
+      allow update: if isSignedIn() && isCalleeOfParent(callId);
+      allow delete: if isSignedIn() && isCalleeOfParent(callId);
     }
   }
 }

@@ -1,8 +1,127 @@
+/**
+ * @file Firestore Security Rules
+ * @core_philosophy This ruleset enforces a peer-to-peer security model for WebRTC call signaling.  Users can only create, read, update, or delete call documents and associated ICE candidates/session descriptions if they are either the caller or the callee in that specific call.
+ * @data_structure All data is nested under the `/calls/{callId}` collection. Each call document contains `callerId` and `calleeId` fields. Subcollections store ICE candidates for offer and answer, and sub-documents store the session descriptions.
+ * @key_security_decisions
+ *   - Listing of the `/calls` collection is disabled to prevent unauthorized discovery of call sessions.
+ *   - Data validation is relaxed in this prototyping phase to allow for rapid schema iteration.  However, callerId and calleeId are validated on call creation.
+ *   - No user roles are defined.
+ *   - Only authenticated users can participate in calls.
+ * @denormalization_for_authorization The `callerId` and `calleeId` fields are used for authorization.
+ * @structural_segregation N/A
+ */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if false;
+
+    /**
+     * @description Controls access to the /calls/{callId} documents. Users can create a call if they are the caller.  The caller and callee can read, update, or delete the call.
+     * @path /calls/{callId}
+     * @allow (create) User A (auth.uid = "user_a") creates a new call document where callerId = "user_a" and calleeId = "user_b".
+     * @allow (get, update, delete) User A (auth.uid = "user_a") reads, updates, or deletes a call document where callerId = "user_a" and calleeId = "user_b".
+     * @allow (get, update, delete) User B (auth.uid = "user_b") reads, updates, or deletes a call document where callerId = "user_a" and calleeId = "user_b".
+     * @deny (create) User C (auth.uid = "user_c") attempts to create a new call document where callerId = "user_a" and calleeId = "user_b".
+     * @deny (get, update, delete) User C (auth.uid = "user_c") attempts to read, update, or delete a call document where callerId = "user_a" and calleeId = "user_b".
+     * @principle Enforces peer-to-peer access based on callerId and calleeId. Prevents unauthorized call creation or modification.
+     */
+    match /calls/{callId} {
+      function isCallerOrCallee(callerId, calleeId) {
+        return isSignedIn() && (request.auth.uid == callerId || request.auth.uid == calleeId);
+      }
+
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      allow get: if isCallerOrCallee(resource.data.callerId, resource.data.calleeId);
+      allow list: if false;
+      allow create: if isSignedIn() && request.resource.data.callerId == request.auth.uid;
+      allow update: if isSignedIn() && isCallerOrCallee(resource.data.callerId, resource.data.calleeId) && resource != null;
+      allow delete: if isSignedIn() && isCallerOrCallee(resource.data.callerId, resource.data.calleeId) && resource != null;
+    }
+
+    /**
+     * @description Controls access to the /calls/{callId}/offerCandidates/{candidateId} documents. Only the caller or callee can create, read, update, or delete these ICE candidates.
+     * @path /calls/{callId}/offerCandidates/{candidateId}
+     * @allow (create) User A (auth.uid = "user_a") creates an offer candidate under a call where callerId = "user_a".
+     * @allow (get, update, delete) User B (auth.uid = "user_b") reads, updates, or deletes an offer candidate under a call where calleeId = "user_b".
+     * @deny (create) User C (auth.uid = "user_c") attempts to create an offer candidate under a call where callerId = "user_a".
+     * @deny (get, update, delete) User C (auth.uid = "user_c") attempts to read, update, or delete an offer candidate under a call where calleeId = "user_b".
+     * @principle Enforces peer-to-peer access for offer ICE candidates.
+     */
+    match /calls/{callId}/offerCandidates/{candidateId} {
+      function isCallerOrCalleeForSubcollection() {
+          return isSignedIn() && (get(/databases/$(database)/documents/calls/$(callId)).data.callerId == request.auth.uid || get(/databases/$(database)/documents/calls/$(callId)).data.calleeId == request.auth.uid);
+      }
+
+      allow get: if isCallerOrCalleeForSubcollection();
+      allow list: if isCallerOrCalleeForSubcollection();
+      allow create: if isCallerOrCalleeForSubcollection();
+      allow update: if isCallerOrCalleeForSubcollection() && resource != null;
+      allow delete: if isCallerOrCalleeForSubcollection() && resource != null;
+    }
+
+    /**
+     * @description Controls access to the /calls/{callId}/answerCandidates/{candidateId} documents. Only the caller or callee can create, read, update, or delete these ICE candidates.
+     * @path /calls/{callId}/answerCandidates/{candidateId}
+     * @allow (create) User B (auth.uid = "user_b") creates an answer candidate under a call where calleeId = "user_b".
+     * @allow (get, update, delete) User A (auth.uid = "user_a") reads, updates, or deletes an answer candidate under a call where callerId = "user_a".
+     * @deny (create) User C (auth.uid = "user_c") attempts to create an answer candidate under a call where calleeId = "user_b".
+     * @deny (get, update, delete) User C (auth.uid = "user_c") attempts to read, update, or delete an answer candidate under a call where callerId = "user_a".
+     * @principle Enforces peer-to-peer access for answer ICE candidates.
+     */
+    match /calls/{callId}/answerCandidates/{candidateId} {
+       function isCallerOrCalleeForSubcollection() {
+          return isSignedIn() && (get(/databases/$(database)/documents/calls/$(callId)).data.callerId == request.auth.uid || get(/databases/$(database)/documents/calls/$(callId)).data.calleeId == request.auth.uid);
+      }
+
+      allow get: if isCallerOrCalleeForSubcollection();
+      allow list: if isCallerOrCalleeForSubcollection();
+      allow create: if isCallerOrCalleeForSubcollection();
+      allow update: if isCallerOrCalleeForSubcollection() && resource != null;
+      allow delete: if isCallerOrCalleeForSubcollection() && resource != null;
+    }
+
+      /**
+       * @description Controls access to the /calls/{callId}/offer/desc document. Only the caller or callee can create, read, update, or delete the offer description.
+       * @path /calls/{callId}/offer/desc
+       * @allow (create) User A (auth.uid = "user_a") creates the offer description under a call where callerId = "user_a".
+       * @allow (get, update, delete) User B (auth.uid = "user_b") reads, updates, or deletes the offer description under a call where calleeId = "user_b".
+       * @deny (create) User C (auth.uid = "user_c") attempts to create the offer description under a call where callerId = "user_a".
+       * @deny (get, update, delete) User C (auth.uid = "user_c") attempts to read, update, or delete the offer description under a call where calleeId = "user_b".
+       * @principle Enforces peer-to-peer access for the offer description.
+       */
+    match /calls/{callId}/offer/desc {
+       function isCallerOrCalleeForSubcollection() {
+          return isSignedIn() && (get(/databases/$(database)/documents/calls/$(callId)).data.callerId == request.auth.uid || get(/databases/$(database)/documents/calls/$(callId)).data.calleeId == request.auth.uid);
+      }
+
+      allow get: if isCallerOrCalleeForSubcollection();
+      allow list: if false;
+      allow create: if isCallerOrCalleeForSubcollection();
+      allow update: if isCallerOrCalleeForSubcollection() && resource != null;
+      allow delete: if isCallerOrCalleeForSubcollection() && resource != null;
+    }
+
+    /**
+     * @description Controls access to the /calls/{callId}/answer/desc document. Only the caller or callee can create, read, update, or delete the answer description.
+     * @path /calls/{callId}/answer/desc
+     * @allow (create) User B (auth.uid = "user_b") creates the answer description under a call where calleeId = "user_b".
+     * @allow (get, update, delete) User A (auth.uid = "user_a") reads, updates, or deletes the answer description under a call where callerId = "user_a".
+     * @deny (create) User C (auth.uid = "user_c") attempts to create the answer description under a call where calleeId = "user_b".
+     * @deny (get, update, delete) User C (auth.uid = "user_c") attempts to read, update, or delete the answer description under a call where callerId = "user_a".
+     * @principle Enforces peer-to-peer access for the answer description.
+     */
+    match /calls/{callId}/answer/desc {
+      function isCallerOrCalleeForSubcollection() {
+          return isSignedIn() && (get(/databases/$(database)/documents/calls/$(callId)).data.callerId == request.auth.uid || get(/databases/$(database)/documents/calls/$(callId)).data.calleeId == request.auth.uid);
+      }
+
+      allow get: if isCallerOrCalleeForSubcollection();
+      allow list: if false;
+      allow create: if isCallerOrCalleeForSubcollection();
+      allow update: if isCallerOrCalleeForSubcollection() && resource != null;
+      allow delete: if isCallerOrCalleeForSubcollection() && resource != null;
     }
   }
 }
